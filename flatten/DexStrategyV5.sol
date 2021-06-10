@@ -1,4 +1,4 @@
-// Sources flattened with hardhat v2.3.0 https://hardhat.org
+// Sources flattened with hardhat v2.2.1 https://hardhat.org
 
 // File contracts/lib/SafeMath.sol
 
@@ -193,6 +193,7 @@ library SafeMath {
 
 // File contracts/lib/Context.sol
 
+pragma solidity ^0.7.0;
 
 /*
  * @dev Provides information about the current execution context, including the
@@ -218,6 +219,7 @@ abstract contract Context {
 
 // File contracts/lib/Ownable.sol
 
+pragma solidity ^0.7.0;
 
 /**
  * @dev Contract module which provides a basic access control mechanism, where
@@ -286,6 +288,7 @@ abstract contract Ownable is Context {
 
 // File contracts/lib/Permissioned.sol
 
+pragma solidity ^0.7.0;
 
 
 abstract contract Permissioned is Ownable {
@@ -331,6 +334,8 @@ abstract contract Permissioned is Ownable {
 
 // File contracts/interfaces/IERC20.sol
 
+pragma solidity ^0.7.0;
+
 interface IERC20 {
     function name() external view returns (string memory);
     function symbol() external view returns (string memory);
@@ -349,6 +354,8 @@ interface IERC20 {
 
 // File contracts/YakERC20.sol
 
+pragma solidity ^0.7.0;
+// pragma experimental ABIEncoderV2;
 
 
 abstract contract YakERC20 {
@@ -551,6 +558,7 @@ abstract contract YakERC20 {
 
 // File contracts/YakStrategy.sol
 
+pragma solidity ^0.7.0;
 
 
 
@@ -801,6 +809,8 @@ abstract contract YakStrategy is YakERC20, Ownable, Permissioned {
 
 // File contracts/interfaces/IStakingRewards.sol
 
+pragma solidity ^0.7.0;
+
 interface IStakingRewards {
     function totalSupply() external view returns (uint256);
     function balanceOf(address account) external view returns (uint256);
@@ -824,6 +834,7 @@ interface IStakingRewards {
 
 // File contracts/interfaces/IPair.sol
 
+pragma solidity ^0.7.0;
 
 interface IPair is IERC20 {
     function token0() external pure returns (address);
@@ -836,6 +847,9 @@ interface IPair is IERC20 {
 
 // File contracts/strategies/DexStrategyV5.sol
 
+pragma solidity ^0.7.0;
+
+
 
 /**
  * @notice Pool2 strategy for StakingRewards
@@ -844,10 +858,9 @@ contract DexStrategyV5 is YakStrategy {
     using SafeMath for uint;
 
     IStakingRewards public stakingContract;
-    IPair public pairToken;
-    IPair public swapPairToken0;
-    IPair public swapPairToken1;
-    bytes zeroBytes;
+    IPair private swapPairToken0;
+    IPair private swapPairToken1;
+    bytes private zeroBytes;
 
     constructor (
         string memory _name,
@@ -865,7 +878,6 @@ contract DexStrategyV5 is YakStrategy {
         name = _name;
         depositToken = IERC20(_depositToken);
         rewardToken = IERC20(_rewardToken);
-        pairToken = IPair(_depositToken);
         stakingContract = IStakingRewards(_stakingContract);
         devAddr = msg.sender;
 
@@ -883,30 +895,31 @@ contract DexStrategyV5 is YakStrategy {
         emit Reinvest(0, 0);
     }
 
-    function assignSwapPairSafely(address _swapPairToken0, address _swapPairToken1, address _rewardToken) internal {
-        if (_rewardToken != pairToken.token0() && _rewardToken != pairToken.token1()) {
+    /**
+     * @notice Initialization helper for Pair deposit tokens
+     * @dev Checks that selected Pairs are valid for trading reward tokens
+     * @dev Assigns values to swapPairToken0 and swapPairToken1
+     */
+    function assignSwapPairSafely(address _swapPairToken0, address _swapPairToken1, address _rewardToken) private {
+        if (_rewardToken != IPair(address(depositToken)).token0() && _rewardToken != IPair(address(depositToken)).token1()) {
             // deployment checks for non-pool2
             require(_swapPairToken0 > address(0), "Swap pair 0 is necessary but not supplied");
             require(_swapPairToken1 > address(0), "Swap pair 1 is necessary but not supplied");
-            // should match pairToken.token0()
-            swapPairToken0 = IPair(_swapPairToken0);
-            // should match pairToken.token1()
-            swapPairToken1 = IPair(_swapPairToken1);
             require(swapPairToken0.token0() == _rewardToken || swapPairToken0.token1() == _rewardToken, "Swap pair supplied does not have the reward token as one of it's pair");
             require(
-                swapPairToken0.token0() == pairToken.token0() || swapPairToken0.token1() == pairToken.token0(),
+                swapPairToken0.token0() == IPair(address(depositToken)).token0() || swapPairToken0.token1() == IPair(address(depositToken)).token0(),
                 "Swap pair 0 supplied does not match the pair in question"
             );
             require(
-                swapPairToken1.token0() == pairToken.token1() || swapPairToken1.token1() == pairToken.token1(),
+                swapPairToken1.token0() == IPair(address(depositToken)).token1() || swapPairToken1.token1() == IPair(address(depositToken)).token1(),
                 "Swap pair 1 supplied does not match the pair in question"
             );
-        } else if (_rewardToken == pairToken.token0()) {
-            // pool2 case
-            swapPairToken1 = pairToken;
-        } else if (_rewardToken == pairToken.token1()) {
-            // pool2 case
-            swapPairToken0 = pairToken;
+            swapPairToken0 = IPair(_swapPairToken0);
+            swapPairToken1 = IPair(_swapPairToken1);
+        } else if (_rewardToken == IPair(address(depositToken)).token0()) {
+            swapPairToken1 = IPair(address(depositToken));
+        } else if (_rewardToken == IPair(address(depositToken)).token1()) {
+            swapPairToken0 = IPair(address(depositToken));
         }
     }
 
@@ -946,7 +959,7 @@ contract DexStrategyV5 is YakStrategy {
         uint depositTokenAmount = getDepositTokensForShares(amount);
         if (depositTokenAmount > 0) {
             _withdrawDepositTokens(depositTokenAmount);
-            require(depositToken.transfer(msg.sender, depositTokenAmount), "DexStrategyV5::withdraw");
+            _safeTransfer(address(depositToken), msg.sender, depositTokenAmount);
             _burn(msg.sender, amount);
             totalDeposits = totalDeposits.sub(depositTokenAmount);
             emit Withdraw(msg.sender, depositTokenAmount);
@@ -974,17 +987,17 @@ contract DexStrategyV5 is YakStrategy {
 
         uint devFee = amount.mul(DEV_FEE_BIPS).div(BIPS_DIVISOR);
         if (devFee > 0) {
-            require(rewardToken.transfer(devAddr, devFee), "DexStrategyV5::_reinvest, dev");
+            _safeTransfer(address(rewardToken), devAddr, devFee);
         }
 
         uint adminFee = amount.mul(ADMIN_FEE_BIPS).div(BIPS_DIVISOR);
         if (adminFee > 0) {
-            require(rewardToken.transfer(owner(), adminFee), "DexStrategyV5::_reinvest, admin");
+            _safeTransfer(address(rewardToken), owner(), adminFee);
         }
 
         uint reinvestFee = amount.mul(REINVEST_REWARD_BIPS).div(BIPS_DIVISOR);
         if (reinvestFee > 0) {
-            require(rewardToken.transfer(msg.sender, reinvestFee), "DexStrategyV5::_reinvest, reward");
+            _safeTransfer(address(rewardToken), msg.sender, reinvestFee);
         }
 
         uint depositTokenAmount = _convertRewardTokensToDepositTokens(
@@ -1005,56 +1018,89 @@ contract DexStrategyV5 is YakStrategy {
     /** 
      * @notice Given two tokens, it'll return the tokens in the right order for the tokens pair
      * @dev TokenA must be different from TokenB, and both shouldn't be address(0), no validations
+     * @param tokenA address
+     * @param tokenB address
+     * @return sorted tokens
      */
-    function sortTokens(address tokenA, address tokenB) internal pure returns (address token0, address token1) {
-        (token0, token1) = tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
+    function _sortTokens(address tokenA, address tokenB) private pure returns (address, address) {
+        return tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
     }
 
-    // given an input amount of an asset and pair reserves, returns the maximum output amount of the other asset
-    function getAmountOut(uint amountIn, uint reserveIn, uint reserveOut) internal pure returns (uint amountOut) {
-        // this is trusting that reserveIn > 0 and reserveOut > 0
+    /**
+     * @notice Given an input amount of an asset and pair reserves, returns maximum output amount of the other asset
+     * @dev Assumes swap fee is 0.30%
+     * @param amountIn input asset
+     * @param reserveIn size of input asset reserve
+     * @param reserveOut size of output asset reserve
+     * @return maximum output amount
+     */  
+    function _getAmountOut(uint amountIn, uint reserveIn, uint reserveOut) private pure returns (uint) {
         uint amountInWithFee = amountIn.mul(997);
         uint numerator = amountInWithFee.mul(reserveOut);
         uint denominator = reserveIn.mul(1000).add(amountInWithFee);
-        amountOut = numerator / denominator;
+        return numerator.div(denominator);
     }
 
-    // safely transfer using an anonymous ERC20 token
-    function safeTransfer(address token, address to, uint256 value) internal {
-        require(IERC20(token).transfer(address(to), value), 'TransferHelper: TRANSFER_FROM_FAILED');
+    /**
+     * @notice Safely transfer using an anonymosu ERC20 token
+     * @dev Requires token to return true on transfer
+     * @param token address
+     * @param to recipient address
+     * @param value amount
+     */
+    function _safeTransfer(address token, address to, uint256 value) private {
+        require(IERC20(token).transfer(to, value), 'TransferHelper: TRANSFER_FROM_FAILED');
     }
 
-    function quoteLiquidityAmountOut(uint amountIn, uint reserve0, uint reserve1) internal pure returns (uint) {
+    /**
+     * @notice Quote liquidity amount out
+     * @param amountIn input tokens
+     * @param reserve0 size of input asset reserve
+     * @param reserve1 size of output asset reserve
+     * @return liquidity tokens
+     */
+    function _quoteLiquidityAmountOut(uint amountIn, uint reserve0, uint reserve1) private pure returns (uint) {
         return amountIn.mul(reserve1).div(reserve0);
     }
 
-    function addLiquidity(address token0, address token1, uint maxAmountIn0, uint maxAmountIn1) internal returns (uint) {
-        (uint112 reserve0, uint112 reserve1,) = pairToken.getReserves();
-        // max token0, and gets the quote for token1
-        uint amountIn1 = quoteLiquidityAmountOut(maxAmountIn0, reserve0, reserve1);
-        // if the quote exceeds our balance then max token1 instead
+    /**
+     * @notice Add liquidity directly through a Pair
+     * @dev Checks adding the max of each token amount
+     * @param token0 address
+     * @param token1 address
+     * @param maxAmountIn0 amount token0
+     * @param maxAmountIn1 amount token1
+     * @return liquidity tokens
+     */
+    function _addLiquidity(address token0, address token1, uint maxAmountIn0, uint maxAmountIn1) private returns (uint) {
+        (uint112 reserve0, uint112 reserve1,) = IPair(address(depositToken)).getReserves();
+        uint amountIn1 = _quoteLiquidityAmountOut(maxAmountIn0, reserve0, reserve1);
         if (amountIn1 > maxAmountIn1) {
             amountIn1 = maxAmountIn1;
-            maxAmountIn0 = quoteLiquidityAmountOut(maxAmountIn1, reserve1, reserve0);
+            maxAmountIn0 = _quoteLiquidityAmountOut(maxAmountIn1, reserve1, reserve0);
         }
         
-        safeTransfer(token0, address(pairToken), maxAmountIn0);
-        safeTransfer(token1, address(pairToken), amountIn1);
-        return pairToken.mint(address(this));
+        _safeTransfer(token0, address(depositToken), maxAmountIn0);
+        _safeTransfer(token1, address(depositToken), amountIn1);
+        return IPair(address(depositToken)).mint(address(this));
     }
 
-    function unsafe_swap(uint amountIn, address fromToken, address toToken, IPair pair) internal returns (uint) {
-        // computes the reserves in the correct pair order
-        (address token0,) = sortTokens(fromToken, toToken);
+    /**
+     * @notice Swap directly through a Pair
+     * @param amountIn input amount
+     * @param fromToken address
+     * @param toToken address
+     * @param pair Pair used for swap
+     * @return output amount
+     */
+    function _swap(uint amountIn, address fromToken, address toToken, IPair pair) private returns (uint) {
+        (address token0,) = _sortTokens(fromToken, toToken);
         (uint112 reserve0, uint112 reserve1,) = pair.getReserves();
         if (token0 != fromToken) (reserve0, reserve1) = (reserve1, reserve0);
-        // gets the expected amount out
         uint amountOut1 = 0;
-        uint amountOut2 = getAmountOut(amountIn, reserve0, reserve1);
+        uint amountOut2 = _getAmountOut(amountIn, reserve0, reserve1);
         if (token0 != fromToken) (amountOut1, amountOut2) = (amountOut2, amountOut1);
-        // sends the input of the swap
-        safeTransfer(fromToken, address(pair), amountIn);
-        // gets the output of the swap
+        _safeTransfer(fromToken, address(pair), amountIn);
         pair.swap(amountOut1, amountOut2, address(this), zeroBytes);
         return amountOut2 > amountOut1 ? amountOut2 : amountOut1;
     }
@@ -1062,28 +1108,27 @@ contract DexStrategyV5 is YakStrategy {
 
     /**
      * @notice Converts reward tokens to deposit tokens
-     * @dev No longer converts through a router, no price checks in place either.
-     * @return deposit tokens received
+     * @dev No price checks enforced
+     * @param amount reward tokens
+     * @return deposit tokens
      */
     function _convertRewardTokensToDepositTokens(uint amount) private returns (uint) {
         uint amountIn = amount.div(2);
         require(amountIn > 0, "DexStrategyV5::_convertRewardTokensToDepositTokens");
 
-        // swap to token0
         address token0 = IPair(address(depositToken)).token0();
-        address token1 = IPair(address(depositToken)).token1();
         uint amountOutToken0 = amountIn;
         if (address(rewardToken) != token0) {
-            amountOutToken0 = unsafe_swap(amountIn, address(rewardToken), token0, swapPairToken0);
+            amountOutToken0 = _swap(amountIn, address(rewardToken), token0, swapPairToken0);
         }
 
-        // swap to token1
+        address token1 = IPair(address(depositToken)).token1();
         uint amountOutToken1 = amountIn;
         if (address(rewardToken) != token1) {
-            amountOutToken1 = unsafe_swap(amountIn, address(rewardToken), token1, swapPairToken1);
+            amountOutToken1 = _swap(amountIn, address(rewardToken), token1, swapPairToken1);
         }
 
-        return addLiquidity(token0, token1, amountOutToken0, amountOutToken1);
+        return _addLiquidity(token0, token1, amountOutToken0, amountOutToken1);
     }
     
     function checkReward() public override view returns (uint) {
@@ -1098,7 +1143,7 @@ contract DexStrategyV5 is YakStrategy {
         uint balanceBefore = depositToken.balanceOf(address(this));
         stakingContract.exit();
         uint balanceAfter = depositToken.balanceOf(address(this));
-        require(balanceAfter.sub(balanceBefore) >= minReturnAmountAccepted, "DexStrategyV4::rescueDeployedFunds");
+        require(balanceAfter.sub(balanceBefore) >= minReturnAmountAccepted, "DexStrategyV5::rescueDeployedFunds");
         totalDeposits = balanceAfter;
         emit Reinvest(totalDeposits, totalSupply);
         if (DEPOSITS_ENABLED == true && disableDeposits == true) {
