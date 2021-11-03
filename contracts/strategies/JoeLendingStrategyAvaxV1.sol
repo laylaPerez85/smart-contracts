@@ -268,7 +268,7 @@ contract JoeLendingStrategyAvaxV1 is YakStrategyV2Payable, ReentrancyGuard {
             _safeTransfer(address(rewardToken), msg.sender, reinvestFee);
         }
 
-        _stakeDepositTokens(amount.sub(fees));
+        _stakeDepositTokens(address(this).balance);
 
         emit Reinvest(totalDeposits(), totalSupply);
     }
@@ -415,7 +415,6 @@ contract JoeLendingStrategyAvaxV1 is YakStrategyV2Payable, ReentrancyGuard {
         )
     {
         uint256 joeRewards = _getReward(0, address(this));
-        uint256 wavaxBalance = WAVAX.balanceOf(address(this));
         uint256 avaxBalance = address(this).balance;
 
         uint256 joeRewardsAsWavax = DexLibrary.estimateConversionThroughPair(
@@ -424,7 +423,7 @@ contract JoeLendingStrategyAvaxV1 is YakStrategyV2Payable, ReentrancyGuard {
             address(rewardToken1),
             swapPairToken0
         );
-        return (joeRewards, avaxBalance, avaxBalance.add(wavaxBalance).add(joeRewardsAsWavax));
+        return (joeRewards, avaxBalance, avaxBalance.add(joeRewardsAsWavax));
     }
 
     /**
