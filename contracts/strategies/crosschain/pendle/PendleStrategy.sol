@@ -17,11 +17,11 @@ contract PendleStrategy is BaseStrategy {
     IPendleRouter public immutable pendleRouter;
 
     // EmptySwap means no swap aggregator is involved
-    IPendleRouter.SwapData public emptySwap;
+    IPendleRouter.SwapData private emptySwap;
     // EmptyLimit means no limit order is involved
-    IPendleRouter.LimitOrderData public emptyLimit;
+    IPendleRouter.LimitOrderData private emptyLimit;
     // DefaultApprox means no off-chain preparation is involved, more gas consuming (~ 180k gas)
-    IPendleRouter.ApproxParams public defaultApprox = IPendleRouter.ApproxParams(0, type(uint256).max, 0, 256, 1e14);
+    IPendleRouter.ApproxParams private defaultApprox = IPendleRouter.ApproxParams(0, type(uint256).max, 0, 256, 1e14);
 
     constructor(
         address _proxy,
